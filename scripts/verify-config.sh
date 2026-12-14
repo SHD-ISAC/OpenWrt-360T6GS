@@ -62,10 +62,12 @@ done
 # 5. Roaming, LuCI, IPv6, and required packages
 require_y "CONFIG_PACKAGE_usteer"
 require_y "CONFIG_PACKAGE_luci-app-usteer"
+require_y "CONFIG_LUCI_LANG_zh_Hans"
 require_y "CONFIG_PACKAGE_luci"
 require_y "CONFIG_PACKAGE_luci-ssl"
 require_y "CONFIG_PACKAGE_luci-i18n-base-zh-cn"
 require_y "CONFIG_PACKAGE_luci-i18n-firewall-zh-cn"
+require_y "CONFIG_PACKAGE_luci-i18n-usteer-zh-cn"
 require_y "CONFIG_IPV6"
 require_y "CONFIG_PACKAGE_odhcpd-ipv6only"
 require_y "CONFIG_PACKAGE_odhcp6c"
