@@ -1,0 +1,68 @@
+name: Publish Release from Build Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Workflow run ID from Build OpenWrt for Qihoo 360 T6GS'
+        required: true
+        type: string
+      draft:
+        description: 'Create as a Draft Release instead of publishing immediately'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Download artifacts from build run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: release-assets
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          IS_DRAFT: ${{ inputs.draft }}
+        run: |
+          ls -lh release-assets
+
+          if [[ -f release-assets/openwrt-commit.txt ]]; then
+            OPENWRT_REF="$(grep '^openwrt_ref=' release-assets/openwrt-commit.txt | cut -d= -f2-)"
+            OPENWRT_SHA="$(grep '^openwrt_sha=' release-assets/openwrt-commit.txt | cut -d= -f2-)"
+            BUILD_DATE="$(grep '^build_date_utc=' release-assets/openwrt-commit.txt | cut -d= -f2- | cut -dT -f1 | tr -d '-')"
+          else
+            OPENWRT_REF="unknown"
+            OPENWRT_SHA="unknown"
+            BUILD_DATE="$(date -u +%Y%m%d)"
+          fi
+
+          BUILD_TAG="360t6gs-${BUILD_DATE}-${OPENWRT_SHA:0:8}"
+          if gh release view "${BUILD_TAG}" >/dev/null 2>&1; then
+            BUILD_TAG="${BUILD_TAG}-r${RUN_ID}"
+          fi
+
+          extra_flags=()
+          if [[ "${IS_DRAFT}" == "true" ]]; then
+            extra_flags+=(--draft)
+          fi
+
+          gh release create "${BUILD_TAG}" release-assets/* \
+            "${extra_flags[@]}" \
+            --title "Qihoo 360 T6GS (${BUILD_TAG})" \
+            --notes "OpenWrt \`${OPENWRT_REF}\` (\`${OPENWRT_SHA}\`) build for Qihoo 360 T6GS (128MB NAND, open-source mt76 + wpad-mbedtls + usteer). Built in workflow run #${RUN_ID}."
