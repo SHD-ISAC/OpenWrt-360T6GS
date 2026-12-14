@@ -53,7 +53,7 @@ jobs:
           fi
 
           BUILD_TAG="360t6gs-${BUILD_DATE}-${OPENWRT_SHA:0:8}"
-          if gh release view "${BUILD_TAG}" >/dev/null 2>&1; then
+          if gh release view "${BUILD_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             BUILD_TAG="${BUILD_TAG}-r${RUN_ID}"
           fi
 
@@ -63,6 +63,8 @@ jobs:
           fi
 
           gh release create "${BUILD_TAG}" release-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
             "${extra_flags[@]}" \
             --title "Qihoo 360 T6GS (${BUILD_TAG})" \
             --notes "OpenWrt \`${OPENWRT_REF}\` (\`${OPENWRT_SHA}\`) build for Qihoo 360 T6GS (128MB NAND, open-source mt76 + wpad-mbedtls + usteer). Built in workflow run #${RUN_ID}."

@@ -218,6 +218,8 @@ jobs:
           OPENWRT_SHA: ${{ needs.build.outputs.openwrt_sha }}
         run: |
           gh release create "${BUILD_TAG}" release-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
             --draft \
             --title "Qihoo 360 T6GS (${BUILD_TAG})" \
             --notes "OpenWrt \`${OPENWRT_REF}\` (\`${OPENWRT_SHA}\`) build for Qihoo 360 T6GS (128MB NAND, open-source mt76 + wpad-mbedtls + usteer)."
