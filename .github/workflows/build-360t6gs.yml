@@ -1,0 +1,223 @@
+name: Build OpenWrt for Qihoo 360 T6GS
+
+on:
+  workflow_dispatch:
+    inputs:
+      openwrt_ref:
+        description: 'OpenWrt branch, tag, or commit SHA to build'
+        required: true
+        default: 'main'
+        type: string
+      use_ccache:
+        description: 'Enable OpenWrt ccache and GitHub Actions cache'
+        required: true
+        default: true
+        type: boolean
+      publish_release:
+        description: 'Publish build outputs as a Draft GitHub Release'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-360t6gs-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build 360 T6GS Firmware
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      openwrt_sha: ${{ steps.source.outputs.openwrt_sha }}
+      openwrt_ref: ${{ steps.source.outputs.openwrt_ref }}
+      build_tag: ${{ steps.stage.outputs.build_tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af || true
+          df -h
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses5-dev libssl-dev python3-setuptools \
+            python3-pyelftools rsync swig unzip zlib1g-dev file wget curl \
+            ccache time jq zstd qemu-utils
+
+      - name: Fetch OpenWrt upstream source
+        id: source
+        env:
+          OPENWRT_REF: ${{ inputs.openwrt_ref }}
+        run: |
+          git init openwrt
+          git -C openwrt remote add origin https://github.com/openwrt/openwrt.git
+          if ! git -C openwrt fetch --depth 1 origin "${OPENWRT_REF}"; then
+            echo "Shallow fetch failed for '${OPENWRT_REF}', fetching full history..."
+            git -C openwrt fetch origin
+            git -C openwrt checkout "${OPENWRT_REF}"
+          else
+            git -C openwrt checkout FETCH_HEAD
+          fi
+          OPENWRT_SHA="$(git -C openwrt rev-parse HEAD)"
+          echo "openwrt_sha=${OPENWRT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "openwrt_ref=${OPENWRT_REF}" >> "$GITHUB_OUTPUT"
+          echo "Checked out openwrt/openwrt @ ${OPENWRT_SHA} (ref: ${OPENWRT_REF})"
+
+      - name: Validate and apply patches
+        run: |
+          shopt -s nullglob
+          patches=(patches/*.patch)
+          if [[ ${#patches[@]} -eq 0 ]]; then
+            echo "No patches found in patches/, skipping."
+            exit 0
+          fi
+          for p in "${patches[@]}"; do
+            echo "Checking patch: ${p}"
+            git -C openwrt apply --check "../${p}"
+            echo "Applying patch: ${p}"
+            git -C openwrt apply "../${p}"
+          done
+
+      - name: Update and install feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure firmware (merge seed and defconfig)
+        working-directory: openwrt
+        env:
+          USE_CCACHE: ${{ inputs.use_ccache }}
+        run: |
+          cp ../config/360t6gs.seed .config
+          if [[ "${USE_CCACHE}" == "true" ]]; then
+            echo "CONFIG_CCACHE=y" >> .config
+          fi
+          make defconfig
+
+      - name: Restore ccache
+        if: ${{ inputs.use_ccache }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: openwrt/.ccache
+          key: ccache-ramips-mt7621-${{ steps.source.outputs.openwrt_sha }}
+          restore-keys: |
+            ccache-ramips-mt7621-
+
+      - name: Verify final .config (anti-silent-drop gate)
+        run: |
+          chmod +x scripts/verify-config.sh
+          ./scripts/verify-config.sh openwrt/.config
+
+      - name: Download package sources
+        working-directory: openwrt
+        run: |
+          make download -j"$(nproc)" || make download -j1 V=s
+
+      - name: Compile OpenWrt firmware
+        working-directory: openwrt
+        run: |
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Verify build outputs and stage release assets
+        id: stage
+        env:
+          OPENWRT_SHA: ${{ steps.source.outputs.openwrt_sha }}
+          OPENWRT_REF: ${{ inputs.openwrt_ref }}
+        run: |
+          TARGET_DIR="openwrt/bin/targets/ramips/mt7621"
+          ASSET_DIR="release-assets"
+          mkdir -p "${ASSET_DIR}"
+
+          initramfs_imgs=( "${TARGET_DIR}"/*qihoo_360t6gs*initramfs* )
+          sysupgrade_imgs=( "${TARGET_DIR}"/*qihoo_360t6gs*squashfs-sysupgrade* )
+          firmware_imgs=( "${TARGET_DIR}"/*qihoo_360t6gs*squashfs-firmware* )
+
+          if [[ ! -e "${initramfs_imgs[0]:-}" ]]; then
+            echo "ERROR: Missing initramfs image for qihoo_360t6gs in ${TARGET_DIR}" >&2
+            ls -la "${TARGET_DIR}" >&2 || true
+            exit 1
+          fi
+          if [[ ! -e "${sysupgrade_imgs[0]:-}" ]]; then
+            echo "ERROR: Missing squashfs-sysupgrade image for qihoo_360t6gs in ${TARGET_DIR}" >&2
+            ls -la "${TARGET_DIR}" >&2 || true
+            exit 1
+          fi
+
+          cp -v "${initramfs_imgs[@]}" "${ASSET_DIR}/"
+          cp -v "${sysupgrade_imgs[@]}" "${ASSET_DIR}/"
+          if [[ -e "${firmware_imgs[0]:-}" ]]; then
+            cp -v "${firmware_imgs[@]}" "${ASSET_DIR}/"
+          fi
+
+          for meta in "${TARGET_DIR}"/config.buildinfo "${TARGET_DIR}"/*.manifest "${TARGET_DIR}"/profiles.json; do
+            if [[ -e "${meta}" ]]; then
+              cp -v "${meta}" "${ASSET_DIR}/"
+            fi
+          done
+          cp -v openwrt/.config "${ASSET_DIR}/openwrt.config"
+
+          {
+            echo "openwrt_ref=${OPENWRT_REF}"
+            echo "openwrt_sha=${OPENWRT_SHA}"
+            echo "build_date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "patches:"
+            ls -1 patches/*.patch 2>/dev/null || echo "  (none)"
+          } > "${ASSET_DIR}/openwrt-commit.txt"
+
+          (
+            cd "${ASSET_DIR}"
+            sha256sum * > sha256sums.txt
+          )
+
+          BUILD_TAG="360t6gs-$(date -u +%Y%m%d)-${OPENWRT_SHA:0:8}"
+          echo "build_tag=${BUILD_TAG}" >> "$GITHUB_OUTPUT"
+          ls -lh "${ASSET_DIR}"
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openwrt-360t6gs-${{ steps.stage.outputs.build_tag }}
+          path: release-assets/
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    name: Publish Draft Release
+    needs: build
+    if: ${{ inputs.publish_release }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download firmware artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: openwrt-360t6gs-${{ needs.build.outputs.build_tag }}
+          path: release-assets
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_TAG: ${{ needs.build.outputs.build_tag }}
+          OPENWRT_REF: ${{ needs.build.outputs.openwrt_ref }}
+          OPENWRT_SHA: ${{ needs.build.outputs.openwrt_sha }}
+        run: |
+          gh release create "${BUILD_TAG}" release-assets/* \
+            --draft \
+            --title "Qihoo 360 T6GS (${BUILD_TAG})" \
+            --notes "OpenWrt \`${OPENWRT_REF}\` (\`${OPENWRT_SHA}\`) build for Qihoo 360 T6GS (128MB NAND, open-source mt76 + wpad-mbedtls + usteer)."

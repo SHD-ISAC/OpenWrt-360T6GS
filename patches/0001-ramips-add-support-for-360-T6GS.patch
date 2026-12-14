@@ -1,0 +1,275 @@
+From 17cccc0b17c42bacf07e5d32d2a8ab09ccada399 Mon Sep 17 00:00:00 2001
+From: ZaneYork <zaneyork@qq.com>
+Date: Mon, 27 Apr 2026 00:11:41 +0800
+Subject: [PATCH] ramips: add support for Qihoo 360 T6GS
+
+Adapted from openwrt/openwrt#23138 and rebased onto OpenWrt main with fixes:
+- Remove unused &gmac1 fixed-link node and move WAN nvmem MAC cell to switch0 port@3
+- Fix missing ';;' case terminator and rebase 02_network against current main
+- Add qihoo,360t6gs to platform.sh for NAND sysupgrade (kernel + firmware UBI)
+
+Signed-off-by: ZaneYork <zaneyork@qq.com>
+---
+ target/linux/ramips/dts/mt7621_qihoo_360t6gs.dts | 185 +++++++++++++++++++++
+ target/linux/ramips/image/mt7621.mk              |  13 ++
+ .../mt7621/base-files/etc/board.d/02_network     |   6 +
+ .../mt7621/base-files/lib/upgrade/platform.sh    |   5 +
+ 4 files changed, 209 insertions(+)
+ create mode 100644 target/linux/ramips/dts/mt7621_qihoo_360t6gs.dts
+
+diff --git a/target/linux/ramips/dts/mt7621_qihoo_360t6gs.dts b/target/linux/ramips/dts/mt7621_qihoo_360t6gs.dts
+new file mode 100644
+index 0000000000..f3d7a2f1a1
+--- /dev/null
++++ b/target/linux/ramips/dts/mt7621_qihoo_360t6gs.dts
+@@ -0,0 +1,185 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++#include "mt7621.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	compatible = "qihoo,360t6gs", "mediatek,mt7621-soc";
++	model = "Qihoo 360 T6GS";
++
++	aliases {
++		led-boot = &led_status_red;
++		led-failsafe = &led_status_red;
++		led-running = &led_status_green;
++		led-upgrade = &led_status_green;
++		label-mac-device = &gmac0;
++	};
++
++	chosen {
++		bootargs = "console=ttyS0,115200";
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		led_status_red: led-0 {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_RED>;
++			gpios = <&gpio 13 GPIO_ACTIVE_LOW>;
++		};
++
++		led_status_green: led-1 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_STATUS;
++			gpios = <&gpio 15 GPIO_ACTIVE_LOW>;
++		};
++
++		led_status_blue: led-2 {
++			color = <LED_COLOR_ID_BLUE>;
++			function = LED_FUNCTION_STATUS;
++			gpios = <&gpio 10 GPIO_ACTIVE_LOW>;
++		};
++	};
++
++	keys {
++		compatible = "gpio-keys";
++
++		reset {
++			label = "reset";
++			gpios = <&gpio 7 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++		};
++
++		wps {
++			label = "wps";
++			gpios = <&gpio 6 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_WPS_BUTTON>;
++		};
++	};
++};
++
++&nand {
++	status = "okay";
++
++	partitions {
++		compatible = "fixed-partitions";
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		partition@0 {
++			label = "u-boot";
++			reg = <0x000000 0x080000>;
++			read-only;
++		};
++
++		partition@80000 {
++			label = "u-boot-env";
++			reg = <0x080000 0x040000>;
++		};
++
++		partition@c0000 {
++			label = "Factory";
++			reg = <0x0c0000 0x040000>;
++			read-only;
++
++			nvmem-layout {
++				compatible = "fixed-layout";
++				#address-cells = <1>;
++				#size-cells = <1>;
++
++				eeprom_factory: eeprom@0 {
++					reg = <0x0 0x1000>;
++				};
++
++				macaddr_factory_4: macaddr@4 {
++					compatible = "mac-base";
++					reg = <0x4 0x6>;
++					#nvmem-cell-cells = <1>;
++				};
++			};
++		};
++
++		partition@180000 {
++			label = "kernel";
++			reg = <0x180000 0x400000>;
++		};
++
++		partition@580000 {
++			label = "firmware";
++			reg = <0x580000 0x7a80000>;
++			compatible = "linux,ubi";
++		};
++	};
++};
++
++&pcie {
++	status = "okay";
++};
++
++&pcie1 {
++	wifi@0,0 {
++		compatible = "mediatek,mt76";
++		reg = <0x0000 0 0 0 0>;
++		nvmem-cells = <&eeprom_factory>;
++		nvmem-cell-names = "eeprom";
++		mediatek,disable-radar-background;
++
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		band@0 {
++			reg = <0>;
++			nvmem-cells = <&macaddr_factory_4 2>;
++			nvmem-cell-names = "mac-address";
++		};
++
++		band@1 {
++			reg = <1>;
++			nvmem-cells = <&macaddr_factory_4 3>;
++			nvmem-cell-names = "mac-address";
++		};
++	};
++};
++
++&gmac0 {
++	status = "okay";
++	nvmem-cells = <&macaddr_factory_4 0>;
++	nvmem-cell-names = "mac-address";
++};
++
++&switch0 {
++	status = "okay";
++	ports {
++		port@0 {
++			status = "okay";
++			label = "lan1";
++		};
++
++		port@1 {
++			status = "okay";
++			label = "lan2";
++		};
++
++		port@2 {
++			status = "okay";
++			label = "lan3";
++		};
++
++		port@3 {
++			status = "okay";
++			label = "wan";
++			nvmem-cells = <&macaddr_factory_4 1>;
++			nvmem-cell-names = "mac-address";
++		};
++	};
++};
++
++&state_default {
++	gpio {
++		groups = "jtag", "uart3", "wdt";
++		function = "gpio";
++	};
++};
+diff --git a/target/linux/ramips/image/mt7621.mk b/target/linux/ramips/image/mt7621.mk
+index e59224d4c8..a7d4a57c4b 100644
+--- a/target/linux/ramips/image/mt7621.mk
++++ b/target/linux/ramips/image/mt7621.mk
+@@ -2748,6 +2748,19 @@ define Device/plasmacloud_pax1800-lite
+ endef
+ TARGET_DEVICES += plasmacloud_pax1800-lite
+ 
++define Device/qihoo_360t6gs
++  $(Device/nand)
++  $(Device/uimage-lzma-loader)
++  DEVICE_VENDOR := Qihoo
++  DEVICE_MODEL := 360 T6GS
++  IMAGE_SIZE := 125000k
++  IMAGES += firmware.bin
++  IMAGE/firmware.bin := append-kernel | pad-to $$(KERNEL_SIZE) | append-ubi | \
++	check-size
++  DEVICE_PACKAGES += kmod-mt7915-firmware
++endef
++TARGET_DEVICES += qihoo_360t6gs
++
+ define Device/raisecom_msg1500-x-00
+   $(Device/nand)
+   $(Device/uimage-lzma-loader)
+diff --git a/target/linux/ramips/mt7621/base-files/etc/board.d/02_network b/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+index be31f991b5..4f4b2a9d22 100644
+--- a/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
++++ b/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+@@ -24,6 +24,7 @@ ramips_setup_interfaces()
+ 	hiwifi,hc5962|\
+ 	mercusys,mr70x-v1|\
+ 	netgear,wax202|\
++	qihoo,360t6gs|\
+ 	sim,simax1800t|\
+ 	sim,simax1800u|\
+ 	teltonika,rutm11|\
+@@ -323,6 +324,11 @@ ramips_setup_macs()
+ 	netgear,wax214v2)
+ 		lan_mac=$(mtd_get_mac_ascii Config ethaddr)
+ 		label_mac=$lan_mac
+ 		;;
++	qihoo,360t6gs)
++		lan_mac=$(cat /sys/class/net/eth0/address)
++		label_mac=$lan_mac
++		wan_mac=$(macaddr_add "$lan_mac" 1)
++		;;
+ 	esac
+ 
+ 	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" $lan_mac
+diff --git a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
+index f6bd53ab30..81c6b2d8ef 100644
+--- a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
++++ b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
+@@ -185,6 +185,11 @@ platform_do_upgrade() {
+ 	plasmacloud,pax1800-lite)
+ 		platform_do_upgrade_dualboot_datachk "$1"
+ 		;;
++	qihoo,360t6gs)
++		CI_UBIPART="firmware"
++		CI_KERNPART="kernel"
++		nand_do_upgrade "$1"
++		;;
+ 	tplink,er605-v2)
+ 		echo "Upgrading tplink,er605-v2"
+ 		CI_UBIPART="firmware"
