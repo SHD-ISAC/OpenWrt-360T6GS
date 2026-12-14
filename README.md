@@ -1,0 +1,46 @@
+# OpenWrt CI for Qihoo 360 T6GS (128MB NAND)
+
+基于 **OpenWrt 官方主线（`openwrt/openwrt`）** 的 **Qihoo 360 T6GS**（MT7621AT + 256MB DDR3 + 128MB NAND + MT7915D 双频 Wi-Fi 6）纯净固件自编译仓库，面向有线回程 Dumb AP（同时保留完整常规路由与 IPv6 功能），支持开源 `mt76` 驱动与标准 `802.11k/v/r` + `WPA3-SAE` + `usteer` 无线漫游。
+
+## 仓库结构
+
+- `.github/workflows/build-360t6gs.yml`：仅 `workflow_dispatch` 手动触发的 GitHub Actions 编译工作流（所有第三方 Actions 均锁定至 40 位 Commit SHA，Artifact 保留 7 天，可选发布 Draft Release）。
+- `patches/0001-ramips-add-support-for-360-T6GS.patch`：基于未合入主线的官方 PR `openwrt/openwrt#23138` 整理并修正后的独立补丁（**严格针对 128MB NAND 原厂闪存布局**，非 16MB SPI NOR 改机版）。
+- `config/360t6gs.seed`：单设备 Profile 精简配置（`wpad-mbedtls` + `usteer` + `luci-ssl` + 中文语言包 + 完整 IPv6 + 基础工具，无任何代理/Docker/Samba/USB 臃肿插件）。
+- `scripts/verify-config.sh`：编译前强校验 `.config` 的防静默丢包门禁脚本。
+
+## 补丁审计说明（相对 `openwrt/openwrt#23138`）
+
+1. **PR 状态**：`openwrt/openwrt#23138` 截至目前尚未合入 `openwrt/openwrt` `main` 分支。
+2. **已修正的问题**：
+   - 补全 `target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh` 中 `qihoo,360t6gs` 的 `nand_do_upgrade` 分支（显式指定 `CI_UBIPART="firmware"`、`CI_KERNPART="kernel"`），避免 `initramfs` 过渡 `sysupgrade` 时落入 `default_do_upgrade` 导致失败。
+   - 修正 `02_network` 中缺失的 `;;` 语法错误并 rebase 至当前 `main`。
+   - 移除 DTS 中多余且未连接物理 PHY 的 `&gmac1` `fixed-link` 节点，将 WAN 口 MAC `nvmem-cells` 正确挂载至 `switch0` `port@3`。
+
+## MTD 分区布局与 U-Boot 说明
+
+本固件的 DTS 分区表（`mt7621_qihoo_360t6gs.dts`）**必须配合社区第三方不死 U-Boot（`u-boot-T6GS.bin`）使用**，不可在未刷入 `u-boot-T6GS.bin` 的原厂 U-Boot 下直接强刷。
+
+| MTD | 偏移 | 大小 | 名称 | 说明 |
+| --- | --- | --- | --- | --- |
+| `mtd0` | `0x000000` | `0x080000` (512 KiB) | `u-boot` | 只读，需提前通过 TTL/Telnet 刷入 `u-boot-T6GS.bin` |
+| `mtd1` | `0x080000` | `0x040000` (256 KiB) | `u-boot-env` | U-Boot 环境变量 |
+| `mtd2` | `0x0c0000` | `0x040000` (256 KiB) | `Factory` | 只读，无线 EEPROM 校准数据（`0x0..0x1000`） |
+| *(保留)* | `0x100000` | `0x080000` (512 KiB) | — | 原厂 Config/Log 区间，OpenWrt 保持未占用 |
+| `mtd3` | `0x180000` | `0x400000` (4 MiB) | `kernel` | OpenWrt 内核分区 |
+| `mtd4` | `0x580000` | `0x7a80000` (122.5 MiB) | `firmware` | UBI 容器（`rootfs` + `rootfs_data`） |
+
+## 首次刷机步骤（简述）
+
+1. **前置准备（如尚未刷入 `u-boot-T6GS.bin`）**：
+   - 降级原厂固件至 `T6GS-4.1.0.2669-rel-upgrade.bin`，连接 TTL（115200 8N1），开机连按 `f` + Enter 进入 failsafe 开启 telnet，**务必先完整备份 `mtd0`–`mtd12`（尤其 `mtd2-Factory.bin`）**。
+   - 执行 `mtd write u-boot-T6GS.bin u-boot` 刷入不死 U-Boot。
+2. **刷入 OpenWrt**：
+   - 断电按住 Reset 键通电进入 `u-boot-T6GS.bin` Web 恢复界面（`192.168.1.1`）。
+   - **方式 A（推荐，经由 `initramfs` 过渡）**：上传 `*-qihoo_360t6gs-initramfs-kernel.bin` 启动内存系统；进入 OpenWrt 后通过 SSH/SCP 将 `*-qihoo_360t6gs-squashfs-sysupgrade.bin` 传至 `/tmp/`，执行：
+     ```sh
+     sysupgrade -n /tmp/openwrt-ramips-mt7621-qihoo_360t6gs-squashfs-sysupgrade.bin
+     ```
+     > 注意：切勿在 U-Boot Web 界面直接上传 `squashfs-sysupgrade.bin`（它是 tar 格式）；若要在 U-Boot Web 界面一步刷入，请使用 `*-squashfs-firmware.bin`。
+   - **方式 B（U-Boot Web 直刷）**：在 `u-boot-T6GS.bin` Web 界面直接上传 `*-qihoo_360t6gs-squashfs-firmware.bin`。
+3. **后续升级**：直接在 OpenWrt LuCI 或 SSH 下使用 `*-qihoo_360t6gs-squashfs-sysupgrade.bin` 升级即可。
