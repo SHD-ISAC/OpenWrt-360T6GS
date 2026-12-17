@@ -104,6 +104,7 @@ jobs:
         run: |
           cp ../config/360t6gs.seed .config
           if [[ "${USE_CCACHE}" == "true" ]]; then
+            echo "CONFIG_DEVEL=y" >> .config
             echo "CONFIG_CCACHE=y" >> .config
           fi
           make defconfig
@@ -117,7 +118,16 @@ jobs:
           restore-keys: |
             ccache-ramips-mt7621-
 
+      - name: Configure ccache size limit
+        if: ${{ inputs.use_ccache }}
+        run: |
+          mkdir -p openwrt/.ccache
+          CCACHE_DIR="${PWD}/openwrt/.ccache" ccache -M 2G
+          CCACHE_DIR="${PWD}/openwrt/.ccache" ccache -s
+
       - name: Verify final .config (anti-silent-drop gate)
+        env:
+          EXPECT_CCACHE: ${{ inputs.use_ccache }}
         run: |
           chmod +x scripts/verify-config.sh
           ./scripts/verify-config.sh openwrt/.config
@@ -131,6 +141,10 @@ jobs:
         working-directory: openwrt
         run: |
           make -j"$(nproc)" || make -j1 V=s
+
+      - name: Show ccache statistics
+        if: ${{ inputs.use_ccache }}
+        run: CCACHE_DIR="${PWD}/openwrt/.ccache" ccache -s
 
       - name: Verify build outputs and stage release assets
         id: stage
@@ -217,6 +231,9 @@ jobs:
           OPENWRT_REF: ${{ needs.build.outputs.openwrt_ref }}
           OPENWRT_SHA: ${{ needs.build.outputs.openwrt_sha }}
         run: |
+          if gh release view "${BUILD_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            BUILD_TAG="${BUILD_TAG}-r${GITHUB_RUN_ID}"
+          fi
           gh release create "${BUILD_TAG}" release-assets/* \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \

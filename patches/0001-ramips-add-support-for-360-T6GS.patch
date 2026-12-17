@@ -212,7 +212,7 @@ diff --git a/target/linux/ramips/image/mt7621.mk b/target/linux/ramips/image/mt7
 index e59224d4c8..a7d4a57c4b 100644
 --- a/target/linux/ramips/image/mt7621.mk
 +++ b/target/linux/ramips/image/mt7621.mk
-@@ -2748,6 +2748,19 @@ define Device/plasmacloud_pax1800-lite
+@@ -2750,6 +2750,19 @@ define Device/plasmacloud_pax1800-lite
  endef
  TARGET_DEVICES += plasmacloud_pax1800-lite
  
@@ -244,7 +244,7 @@ index be31f991b5..4f4b2a9d22 100644
  	sim,simax1800t|\
  	sim,simax1800u|\
  	teltonika,rutm11|\
-@@ -323,6 +324,11 @@ ramips_setup_macs()
+@@ -328,6 +329,11 @@ ramips_setup_macs()
  	netgear,wax214v2)
  		lan_mac=$(mtd_get_mac_ascii Config ethaddr)
  		label_mac=$lan_mac

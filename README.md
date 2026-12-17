@@ -4,7 +4,8 @@
 
 ## 仓库结构
 
-- `.github/workflows/build-360t6gs.yml`：仅 `workflow_dispatch` 手动触发的 GitHub Actions 编译工作流（所有第三方 Actions 均锁定至 40 位 Commit SHA，Artifact 保留 7 天，可选发布 Draft Release）。
+- `.github/workflows/build-360t6gs.yml`：仅 `workflow_dispatch` 手动触发的 GitHub Actions 编译工作流（所有第三方 Actions 均锁定至 40 位 Commit SHA，启用 `CONFIG_DEVEL=y` + `CONFIG_CCACHE=y` 加速二次编译，Artifact 保留 7 天，可选发布 Draft Release）。
+- `.github/workflows/publish-release.yml`：手动指定已有构建的 `run_id` 直接将其 Artifact 发布为 GitHub Release（默认正式发布，可选 `draft`），无需重复编译。
 - `patches/0001-ramips-add-support-for-360-T6GS.patch`：基于未合入主线的官方 PR `openwrt/openwrt#23138` 整理并修正后的独立补丁（**严格针对 128MB NAND 原厂闪存布局**，非 16MB SPI NOR 改机版）。
 - `config/360t6gs.seed`：单设备 Profile 精简配置（`wpad-mbedtls` + `usteer` + `luci-ssl` + 中文语言包 + 完整 IPv6 + 基础工具，无任何代理/Docker/Samba/USB 臃肿插件）。
 - `scripts/verify-config.sh`：编译前强校验 `.config` 的防静默丢包门禁脚本。

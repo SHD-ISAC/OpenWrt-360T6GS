@@ -79,7 +79,13 @@ require_y "CONFIG_PACKAGE_openssh-sftp-server"
 require_y "CONFIG_PACKAGE_curl"
 require_y "CONFIG_PACKAGE_ca-bundle"
 
-# 6. Ensure no proprietary mt_wifi or bloated proxy/storage packages crept in
+# 6. Optional ccache verification when CI enables use_ccache
+if [[ "${EXPECT_CCACHE:-false}" == "true" ]]; then
+  require_y "CONFIG_DEVEL"
+  require_y "CONFIG_CCACHE"
+fi
+
+# 7. Ensure no proprietary mt_wifi or bloated proxy/storage packages crept in
 for unwanted in \
   CONFIG_PACKAGE_kmod-mt_wifi \
   CONFIG_PACKAGE_luci-app-passwall \
