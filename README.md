@@ -31,6 +31,22 @@
 | `mtd3` | `0x180000` | `0x400000` (4 MiB) | `kernel` | OpenWrt 内核分区 |
 | `mtd4` | `0x580000` | `0x7a80000` (122.5 MiB) | `firmware` | UBI 容器（`rootfs` + `rootfs_data`） |
 
+## 实机验证记录
+
+已在 **Qihoo 360 T6GS**（128 MiB SLC NAND，搭配 `2026-01-05` 版 `u-boot-T6GS.bin`）实机完成 `initramfs` 过渡与 `sysupgrade -n` 落盘验证：
+
+- **内核与运行状态**：Linux `6.18.68` 内核运行稳定；
+- **存储空间**：UBI `/overlay` 可用约 `99.45 MiB`；
+- **网络与无线**：4 个物理网口与双频 `mt7915e` 无线均正常工作。
+
+![Qihoo 360 T6GS OpenWrt 实机状态总览](docs/images/status-overview.png)
+
+## 硬件与 MAC 备注
+
+- **无线校准分区（`mtd2-Factory.bin`）**：原厂 `mtd2-Factory.bin` 开头为 `15 79`，包含真实的 MT7915 无线校准数据，`mt7915e` 驱动从偏移 `0x0` 正常加载。
+- **公版参考 MAC 与真实机身 MAC**：实测 `mtd2-Factory.bin` 的 `0x04..0x09` 偏移处存放的是联发科公版参考 MAC（`00:0C:43:26:46:30`，合法单播地址，不影响正常联网）；设备真实的机身 MAC（`lanMac`）与 SN 存放在原厂 `mtd5-factory.bin` 的明文中。
+- **自定义机身 MAC**：如需使用机身贴纸对应的 MAC 地址（例如局域网内存在多台同款 T6GS 避免冲突），可在 `/etc/config/network` 与 `/etc/config/wireless` 中手动指定 `macaddr`（请勿将个人设备的真实 MAC 或 SN 提交至公开仓库）。
+
 ## 首次刷机步骤（简述）
 
 1. **前置准备（如尚未刷入 `u-boot-T6GS.bin`）**：
