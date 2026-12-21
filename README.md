@@ -22,6 +22,8 @@
 
 本固件的 DTS 分区表（`mt7621_qihoo_360t6gs.dts`）**必须配合社区第三方不死 U-Boot（`u-boot-T6GS.bin`）使用**，不可在未刷入 `u-boot-T6GS.bin` 的原厂 U-Boot 下直接强刷。
 
+> **重要提示**：本仓库镜像仅匹配内核起始偏移为 `0x180000` 的 `u-boot-T6GS.bin`（无 NMBM）；若设备刷入的是早期 `0x200000` 偏移的 360 T6M / Padavan U-Boot，请勿直接刷入，需先更换匹配的 U-Boot 或自行调整 DTS 分区偏移与 `firmware` 大小。
+
 | MTD | 偏移 | 大小 | 名称 | 说明 |
 | --- | --- | --- | --- | --- |
 | `mtd0` | `0x000000` | `0x080000` (512 KiB) | `u-boot` | 只读，需提前通过 TTL/Telnet 刷入 `u-boot-T6GS.bin` |
