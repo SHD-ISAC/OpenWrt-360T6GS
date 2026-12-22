@@ -53,7 +53,7 @@
 
 1. **前置准备（如尚未刷入 `u-boot-T6GS.bin`）**：
    - 降级原厂固件至 `T6GS-4.1.0.2669-rel-upgrade.bin`。
-   - **TTL 焊盘位置与接线（115200 8N1）**：主板背面黄色 WAN 口左侧 `J3` 处的 TTL 触点从左到右依次为 `RX`、`TX`、`GND`（无 `VCC` 引脚，免焊按压不易短路）。
+   - **TTL 焊盘位置与接线（115200 8N1）**：主板背面黄色 WAN 口左侧 `J3` 处为 4 脚 TTL 焊盘，**包含 `VCC` 引脚**（靠近黄色 WAN 口一侧依次为 `GND`、`TX`、`RX`，以主板背面丝印为准）；**接线时切勿连接 `VCC`**，仅接 `RX`、`TX`、`GND` 三根线即可（免焊按压时建议用绝缘胶带遮盖 `VCC` 触点以防误触短路）。
    - **冷上电与热重启实测技巧**：MT7621 冷上电（断电重插）时接 TTL 会卡住无法开机，需先正常通电开机后再接入 TTL；开机后**保持 TTL 连接不拔**，在原厂 Web 后台点击重启或在命令行执行 `reboot` 进行**热重启**不会卡机（以 CH347T 实测为准；若个别串口模块因电平倒灌导致热重启仍卡住，临时断开 TX/RX 即可）。利用这一特性，无需拼手速即可从容连按 `f` + Enter 进入 failsafe，写入 `u-boot-T6GS.bin` 后也可直接 `reboot` 完整捕获新 U-Boot 启动日志。
    - **failsafe 开启 Telnet 与修改密码**：在 failsafe 中修改 `/etc/init.d/telnet` 开启 Telnet 后，务必同步执行 `passwd root` 设定密码，否则重启回原厂系统后无法登录 Telnet。
    - **完整备份分区**：登录 Telnet 后，切勿遗漏备份 `mtd0`–`mtd5`（乃至完整 `mtd0`–`mtd12`，尤其是包含无线校准数据的 `mtd2-Factory.bin` 与含机身真实 `lanMac`/SN 的 `mtd5-factory.bin`）。
