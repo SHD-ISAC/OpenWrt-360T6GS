@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+MODE="config"
+if [[ "${1:-}" == "--seed" ]]; then
+  MODE="seed"
+  shift
+fi
+
 CONFIG_FILE="${1:-.config}"
 
 if [[ ! -f "$CONFIG_FILE" ]]; then
@@ -14,6 +20,14 @@ require_y() {
   local sym="$1"
   if ! grep -qxF "${sym}=y" "$CONFIG_FILE"; then
     echo "FAIL: Expected ${sym}=y in ${CONFIG_FILE}" >&2
+    errors=$((errors + 1))
+  fi
+}
+
+require_line() {
+  local line="$1"
+  if ! grep -qxF "$line" "$CONFIG_FILE"; then
+    echo "FAIL: Expected ${line} in ${CONFIG_FILE}" >&2
     errors=$((errors + 1))
   fi
 }
@@ -85,7 +99,27 @@ if [[ "${EXPECT_CCACHE:-false}" == "true" ]]; then
   require_y "CONFIG_CCACHE"
 fi
 
-# 7. Ensure no proprietary mt_wifi or bloated proxy/storage packages crept in
+# 7. Native version branding & build signature (no LuCI/base-files source patches)
+require_y "CONFIG_IMAGEOPT"
+require_y "CONFIG_VERSIONOPT"
+require_line 'CONFIG_VERSION_MANUFACTURER="SHD-ISAC"'
+require_line 'CONFIG_VERSION_MANUFACTURER_URL="https://github.com/SHD-ISAC/OpenWrt-360T6GS"'
+require_line 'CONFIG_VERSION_HOME_URL="https://github.com/SHD-ISAC/OpenWrt-360T6GS"'
+forbid_enabled "CONFIG_VERSION_FILENAMES"
+forbid_enabled "CONFIG_VERSION_CODE_FILENAMES"
+
+if [[ "$MODE" != "seed" && "${EXPECT_VERSION_CODE:-true}" == "true" ]]; then
+  vc_count="$(grep -c '^CONFIG_VERSION_CODE=' "$CONFIG_FILE" || true)"
+  if [[ "$vc_count" -ne 1 ]]; then
+    echo "FAIL: Expected exactly 1 CONFIG_VERSION_CODE line in ${CONFIG_FILE}, found ${vc_count}" >&2
+    errors=$((errors + 1))
+  elif ! grep -Eq '^CONFIG_VERSION_CODE="[^"'\'',\\&]+ / SHD-ISAC-[0-9]{2}\.[0-9]{2}\.[0-9]{2}-[0-9]{2}\.[0-9]{2}\.[0-9]{2}"$' "$CONFIG_FILE"; then
+    echo "FAIL: Malformed CONFIG_VERSION_CODE in ${CONFIG_FILE} (expected '<rev> / SHD-ISAC-YY.MM.DD-HH.MM.SS')" >&2
+    errors=$((errors + 1))
+  fi
+fi
+
+# 8. Ensure no proprietary mt_wifi or bloated proxy/storage packages crept in
 for unwanted in \
   CONFIG_PACKAGE_kmod-mt_wifi \
   CONFIG_PACKAGE_luci-app-passwall \
