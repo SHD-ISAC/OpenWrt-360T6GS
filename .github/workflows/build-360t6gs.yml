@@ -199,6 +199,19 @@ jobs:
             echo "CONFIG_DEVEL=y" >> .config
             echo "CONFIG_CCACHE=y" >> .config
           fi
+
+          BUILD_DATE="$(TZ=Asia/Shanghai date +'%y.%m.%d-%H.%M.%S')"
+          REV="$(./scripts/getver.sh 2>/dev/null || true)"
+          REV="$(printf '%s' "${REV}" | tr -d '[:cntrl:]",\\&'"'"'')"
+          if [[ -z "${REV}" || "${REV}" == "unknown" ]]; then
+            REV="r0-$(git rev-parse --short=8 HEAD)"
+          fi
+          CUSTOM_VERSION_CODE="${REV} / SHD-ISAC-${BUILD_DATE}"
+          sed -i '/^CONFIG_VERSION_CODE=/d; /^# CONFIG_VERSION_CODE is not set$/d' .config
+          printf 'CONFIG_VERSION_CODE="%s"\n' "${CUSTOM_VERSION_CODE}" >> .config
+          echo "CUSTOM_VERSION_CODE=${CUSTOM_VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "Injected CONFIG_VERSION_CODE=\"${CUSTOM_VERSION_CODE}\""
+
           make defconfig
 
       - name: Restore ccache
@@ -279,6 +292,7 @@ jobs:
           {
             echo "openwrt_ref=${OPENWRT_REF}"
             echo "openwrt_sha=${OPENWRT_SHA}"
+            echo "version_code=${CUSTOM_VERSION_CODE:-}"
             echo "build_date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "patches:"
             ls -1 patches/*.patch 2>/dev/null || echo "  (none)"
@@ -334,12 +348,21 @@ jobs:
             extra_flags+=(--draft)
           fi
 
+          VERSION_CODE=""
+          if [[ -f release-assets/openwrt-commit.txt ]]; then
+            VERSION_CODE="$(grep '^version_code=' release-assets/openwrt-commit.txt | cut -d= -f2- || true)"
+          fi
+          RELEASE_NOTES="OpenWrt \`${OPENWRT_REF}\` (\`${OPENWRT_SHA}\`) build for Qihoo 360 T6GS (128MB NAND, open-source mt76 + wpad-mbedtls + usteer). Built in workflow run #${GITHUB_RUN_ID}."
+          if [[ -n "${VERSION_CODE}" ]]; then
+            RELEASE_NOTES="${RELEASE_NOTES}"$'\n\n'"Version code: \`${VERSION_CODE}\`"
+          fi
+
           gh release create "${BUILD_TAG}" release-assets/* \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
             "${extra_flags[@]}" \
             --title "Qihoo 360 T6GS (${BUILD_TAG})" \
-            --notes "OpenWrt \`${OPENWRT_REF}\` (\`${OPENWRT_SHA}\`) build for Qihoo 360 T6GS (128MB NAND, open-source mt76 + wpad-mbedtls + usteer). Built in workflow run #${GITHUB_RUN_ID}."
+            --notes "${RELEASE_NOTES}"
 
   cleanup:
     name: Cleanup Old Releases, Runs & Caches
