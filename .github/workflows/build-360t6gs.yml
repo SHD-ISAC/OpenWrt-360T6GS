@@ -2,8 +2,8 @@ name: Build OpenWrt for Qihoo 360 T6GS
 
 on:
   schedule:
-    # Daily at 03:23 CST (19:23 UTC), avoiding top-of-hour UTC runner peaks
-    - cron: '23 19 * * *'
+    # Every 3-6 days (19:23 UTC on day 1/6/11/16/21/26; 03:23 CST on day 2/7/12/17/22/27) to keep ccache warm
+    - cron: '23 19 1,6,11,16,21,26 * *'
   workflow_dispatch:
     inputs:
       openwrt_ref:
