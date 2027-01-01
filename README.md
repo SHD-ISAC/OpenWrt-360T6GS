@@ -7,12 +7,12 @@
 - `.github/workflows/build-360t6gs.yml`：支持定期定时检查编译（UTC 每月 1/6/11/16/21/26 日 `19:23`，对应北京时间每月 2/7/12/17/22/27 日 `03:23`，相邻间隔 3–6 天以保活 `ccache` 并避开 UTC 整点高峰，仅在 `openwrt/openwrt` `main` 有新提交时编译并自动发布正式 Release）与 `workflow_dispatch` 手动触发（所有第三方 Actions 均锁定至 40 位 Commit SHA，启用 `CONFIG_DEVEL=y` + `CONFIG_CCACHE=y` 加速编译，Artifact 保留 7 天，构建完成后自动清理旧 Release（保留最新 15 个）、14 天前运行记录与旧 ccache 缓存）。
 - `.github/workflows/publish-release.yml`：手动指定已有构建的 `run_id` 直接将其 Artifact 发布为 GitHub Release（默认正式发布，可选 `draft`），无需重复编译。
 - `patches/0001-ramips-add-support-for-360-T6GS.patch`：基于未合入主线的官方 PR `openwrt/openwrt#23138` 整理并修正后的独立补丁（**严格针对 128MB NAND 原厂闪存布局**，非 16MB SPI NOR 改机版）。
-- `config/360t6gs.seed`：单设备 Profile 精简配置（`wpad-mbedtls` + `usteer` + `luci-ssl` + 中文语言包 + 完整 IPv6 + 基础工具，无任何代理/Docker/Samba/USB 臃肿插件）。
-- `scripts/verify-config.sh`：编译前强校验 `.config` 的防静默丢包门禁脚本。
+- `config/360t6gs.seed`：单设备 Profile 精简配置（`wpad-mbedtls` + `usteer` + `luci-ssl` + 中文语言包 + 完整 IPv6 + 基础工具，无任何代理/Docker/Samba/USB 臃肿插件）。启用原生 OpenWrt 版本品牌签名（`CONFIG_IMAGEOPT=y` / `CONFIG_VERSIONOPT=y`，`CONFIG_VERSION_MANUFACTURER="SHD-ISAC"`），CI 会按北京时间（`Asia/Shanghai`）动态注入 `CONFIG_VERSION_CODE="<rev> / SHD-ISAC-YY.MM.DD-HH.MM.SS"` 并保持固件文件名稳定。
+- `scripts/verify-config.sh`：编译前强校验 `.config` 的防静默丢包门禁脚本（同时验证版本品牌元数据与 `CONFIG_VERSION_CODE` 格式；本地可运行 `bash scripts/verify-config.sh --seed config/360t6gs.seed` 对 seed 文件执行静态校验，跳过动态 `CONFIG_VERSION_CODE` 检查）。
 
 ## 补丁审计说明（相对 `openwrt/openwrt#23138`）
 
-1. **PR 状态**：`openwrt/openwrt#23138` 截至目前尚未合入 `openwrt/openwrt` `main` 分支。
+1. **PR 状态**：`openwrt/openwrt#23138` 截至目前尚未合入 `openwrt/openwrt` `main` 分支；实机测试与 3 处修复说明已反馈至上游评论 [openwrt/openwrt#23138 (comment)](https://github.com/openwrt/openwrt/pull/23138#issuecomment-8041135181)。
 2. **已修正的问题**：
    - 补全 `target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh` 中 `qihoo,360t6gs` 的 `nand_do_upgrade` 分支（显式指定 `CI_UBIPART="firmware"`、`CI_KERNPART="kernel"`），避免 `initramfs` 过渡 `sysupgrade` 时落入 `default_do_upgrade` 导致失败。
    - 修正 `02_network` 中缺失的 `;;` 语法错误并 rebase 至当前 `main`。
